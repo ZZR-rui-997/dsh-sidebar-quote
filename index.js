@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { request as httpsRequest } from 'node:https';
 
 // ---------------------------------------------------------------------------
 // Prompts
@@ -918,6 +919,112 @@ function saveCrop(payload) {
 }
 
 // ---------------------------------------------------------------------------
+// Self version check (mirrors dsh-skills-panel's skills-panel-version)
+// ---------------------------------------------------------------------------
+
+function versionOfSelf() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+    return String(pkg.version || '0');
+  } catch {
+    return '0';
+  }
+}
+
+function handleVersion() {
+  const cfgDir = path.join(dshHome(), 'sidebar-quote');
+  const cfgFile = path.join(cfgDir, 'config.json');
+  let cfg = {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) cfg = parsed;
+  } catch {
+    cfg = {};
+  }
+  return { kind: 'success', text: JSON.stringify({ ok: true, repo: cfg.checkRepo || '', version: versionOfSelf() }) };
+}
+
+// Host-side GitHub lookup (node:https, no CORS): the webview renderer cannot fetch
+// api.github.com itself ('Failed to fetch'). Returns {noRelease:true} on 404.
+async function handleVersionCheck() {
+  const cfgDir = path.join(dshHome(), 'sidebar-quote');
+  const cfgFile = path.join(cfgDir, 'config.json');
+  let cfg = {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) cfg = parsed;
+  } catch {
+    cfg = {};
+  }
+  const repo = cfg.checkRepo || 'ZZR-rui-997/dsh-sidebar-quote';
+  const localV = versionOfSelf();
+  const latest = await fetchLatestRelease(repo);
+  if (latest == null) {
+    return { kind: 'success', text: JSON.stringify({ ok: true, repo, version: localV, noRelease: true }) };
+  }
+  return { kind: 'success', text: JSON.stringify({ ok: true, repo, version: localV, remote: latest }) };
+}
+
+function fetchLatestReleaseOnce(repo) {
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest({
+      hostname: 'api.github.com',
+      path: '/repos/' + repo + '/contents/package.json?ref=main',
+      maxVersion: 'TLSv1.2', // this network resets TLS1.3 ClientHellos to api.github.com
+      headers: { 'User-Agent': 'dsh-sidebar-quote', Accept: 'application/vnd.github+json' },
+      timeout: 10000,
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8');
+        if (res.statusCode === 404) { resolve(null); return; }
+        if (res.statusCode !== 200) { reject(new Error('HTTP ' + res.statusCode)); return; }
+        try {
+          const data = JSON.parse(body);
+          const decoded = Buffer.from(String(data.content || ''), 'base64').toString('utf8');
+          resolve(String(JSON.parse(decoded).version || '') || null);
+        } catch (e) { reject(e); }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(new Error('timeout')); });
+    req.end();
+  });
+}
+
+function handleVersionSet(rawInput) {
+  let payload = {};
+  try { payload = JSON.parse(String(rawInput == null ? '{}' : rawInput)) || {}; } catch { payload = {}; }
+  const repo = typeof payload.repo === 'string' ? payload.repo.trim() : '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(repo) || repo.includes('..')) {
+    return { kind: 'error', text: 'repo 需为 owner/repo 形式' };
+  }
+  const cfgDir = path.join(dshHome(), 'sidebar-quote');
+  const cfgFile = path.join(cfgDir, 'config.json');
+  let cfg = {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) cfg = parsed;
+  } catch {
+    cfg = {};
+  }
+  cfg.checkRepo = repo;
+  fs.mkdirSync(cfgDir, { recursive: true });
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2), 'utf8');
+  return { kind: 'success', text: JSON.stringify({ ok: true, repo, version: versionOfSelf() }) };
+}
+
+async function fetchLatestRelease(repo) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt) { await new Promise((res) => setTimeout(res, 400)); }
+    try { return await fetchLatestReleaseOnce(repo); } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+
+// ---------------------------------------------------------------------------
 // Registration
 // ---------------------------------------------------------------------------
 
@@ -954,6 +1061,19 @@ export function apply(ctx) {
         recordInput: false,
         handler: (invocation) => saveCrop(parseCropPayload(invocation && invocation.rawInput)),
       });
+      commands.register({
+        name: 'quote-version',
+        description: '读取/设置更新检查仓库（config.json）并返回插件本地版本（引用侧栏内部命令）',
+        recordInput: false,
+        handler: (invocation) => {
+          const raw = String((invocation && invocation.rawInput) || '').trim();
+          let payload = {};
+          try { payload = JSON.parse(raw || '{}') || {}; } catch { payload = {}; }
+          if (payload.check === true) return handleVersionCheck();
+          if (raw && raw !== '{}') return handleVersionSet(raw);
+          return handleVersion();
+        },
+      });
     };
 
     if (typeof ctx.effect === 'function') ctx.effect(registration);
@@ -976,6 +1096,9 @@ export const __test__ = {
   saveCrop,
   pruneCrops,
   dshHome,
+  versionOfSelf,
+  handleVersion,
+  handleVersionSet,
   parseCropPayload,
   cropSlug,
   parsePayload,

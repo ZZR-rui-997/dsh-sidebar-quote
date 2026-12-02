@@ -80,7 +80,7 @@ dsh plugin add <仓库路径>
 
 ## 许可与素材
 
-代码与手绘 SVG（icon.svg、preview.svg）以 MIT 发布（见 LICENSE）。位图图标（icon.png/avatar.png）是社区同人形象的 AI 二创，按 CC BY-NC-SA 4.0 分发，权利声明见 ASSET_LICENSE.md。"DeepSeek" 与鲸鱼标志是深度求索的商标；本插件为非官方作品，与官方无隶属关系。
+代码与手绘 SVG（icon.svg、preview.svg）以 MIT 发布（见 LICENSE）。位图图标（icon.png）是社区同人形象的 AI 二创，按 CC BY-NC-SA 4.0 分发，权利声明见 ASSET_LICENSE.md。"DeepSeek" 与鲸鱼标志是深度求索的商标；本插件为非官方作品，与官方无隶属关系。
 
 ## 许可
 

@@ -2702,6 +2702,13 @@ window.__ModuleLoader__.load({
         setTint: '把对话里的「引用文本」按钮也染成主题色',
         setTintHint: '那个按钮是 DSH 自带的控件，默认浅灰底在白底上不太显眼；关掉就保持原样',
         setNote: '这些偏好只存在这台机器的这个窗口里，不会同步到别的设备。',
+        verTitle: '检查更新',
+        verCheck: '检查',
+        verChecking: '检查中…',
+        verNew: '有新版本 {remote}（本地 {local}），到 GitHub Releases 下载后手动更新。',
+        verUpToDate: '已是最新（{remote}）。',
+        verFail: '检查失败：{msg}',
+        verNoRelease: '仓库 {repo} 还没有发布（GitHub repo 尚未初始化或无 release）',
         fishAgain: '换个写法',
         fishQuotes: '引用',
         fishQuotesTitle: '这条草稿里的引用',
@@ -2776,6 +2783,13 @@ window.__ModuleLoader__.load({
               setTint: strings.setTint,
               setTintHint: strings.setTintHint,
               setNote: strings.setNote,
+              verTitle: strings.verTitle,
+              verCheck: strings.verCheck,
+              verChecking: strings.verChecking,
+              verNew: strings.verNew,
+              verUpToDate: strings.verUpToDate,
+              verFail: strings.verFail,
+              verNoRelease: strings.verNoRelease,
               fishAgain: strings.fishAgain,
               fishQuotes: strings.fishQuotes,
               fishQuotesTitle: strings.fishQuotesTitle,
@@ -2842,6 +2856,13 @@ window.__ModuleLoader__.load({
               setClarifyAsk: 'Ask me',
               setClarifyProceed: 'Just write',
               setNote: 'These preferences live in this window on this machine only; they do not sync to other devices.',
+              verTitle: 'Check for updates',
+              verCheck: 'Check',
+              verChecking: 'Checking…',
+              verNew: 'New version {remote} available (local {local}) — download from GitHub Releases and update manually.',
+              verUpToDate: 'Up to date ({remote}).',
+              verFail: 'Check failed: {msg}',
+        verNoRelease: 'Repo {repo} has no release yet (GitHub repo not initialized or no release published)',
               fishAgain: 'Try another',
               fishQuotes: 'Quotes',
               fishQuotesTitle: 'Quotes in this draft',
@@ -2870,6 +2891,13 @@ window.__ModuleLoader__.load({
         setTint: 'Tint the conversation\'s Quote text button',
         setTintHint: 'That button is shipped UI and its light surface blends into the page; turn this off to leave it untouched',
         setNote: 'These preferences live in this window on this machine only; they do not sync to other devices.',
+        verTitle: 'Check for updates',
+        verCheck: 'Check',
+        verChecking: 'Checking…',
+        verNew: 'New version {remote} available (local {local}) — download from GitHub Releases and update manually.',
+        verUpToDate: 'Up to date ({remote}).',
+        verFail: 'Check failed: {msg}',
+        verNoRelease: 'Repo {repo} has no release yet (GitHub repo not initialized or no release published)',
         fishAgain: 'Try another',
         fishQuotes: 'Quotes',
         fishQuotesTitle: 'Quotes in this draft',
@@ -2947,9 +2975,59 @@ window.__ModuleLoader__.load({
 
       const SettingsPanel = () => {
         const [current, setCurrent] = React.useState(() => readSettings());
+        const [verState, setVerState] = React.useState({ busy: false, msg: null });
         // Merge against storage, not this render's snapshot: one change must not
         // roll back another control that was flipped since the last render.
         const update = (patch) => setCurrent(saveSettings({ ...readSettings(), ...patch }));
+        const fmt = (key, vars) => {
+          let s = strings[key] != null ? String(strings[key]) : key;
+          if (vars) {
+            for (const name of Object.keys(vars)) {
+              s = s.split('{' + name + '}').join(String(vars[name]));
+            }
+          }
+          return s;
+        };
+        const cmpVer = (a, b) => {
+          const pa = String(a || '0').split('.').map((x) => parseInt(x, 10) || 0);
+          const pb = String(b || '0').split('.').map((x) => parseInt(x, 10) || 0);
+          for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+            const d = (pa[i] || 0) - (pb[i] || 0);
+            if (d !== 0) return d;
+          }
+          return 0;
+        };
+        const onVersion = async () => {
+          setVerState({ busy: true, msg: null });
+          try {
+            if (!commands || typeof commands.execute !== 'function') throw new Error('commands unavailable');
+            // Settings tab carries no session scope; session/list is a plain remote
+            // and gives us a session id to execute the internal command against.
+            const list = await (ctx.remote && ctx.remote.session ? ctx.remote.session.list({}) : null);
+            const rows = list && list.ok && list.value && Array.isArray(list.value.sessions) ? list.value.sessions : [];
+            let sessionId = null;
+            for (const row of rows) {
+              if (!row || row.blank || row.origin === 'subagent') continue;
+              if (!sessionId || (row.updatedAt || 0) > 0) { sessionId = row.id; break; }
+            }
+            if (!sessionId) throw new Error('没有可用会话');
+            // Network happens HOST-side (check:true → node:https): the webview
+            // renderer cannot fetch api.github.com ('Failed to fetch').
+            const line = '/quote-version ' + JSON.stringify({ check: true });
+            const result = await commands.execute(sessionId, line, []);
+            const value = result && result.ok ? result.value : null;
+            const commandResult = value && value.commandResult ? value.commandResult : null;
+            if (!commandResult || commandResult.kind !== 'success') throw new Error('quote-version failed');
+            const cfg = JSON.parse(commandResult.text);
+            if (cfg.noRelease) throw new Error(fmt('verNoRelease', { repo: cfg.repo }));
+            const remoteV = cfg.remote;
+            const localV = cfg.version || '0';
+            const isNew = cmpVer(remoteV, localV) > 0;
+            setVerState({ busy: false, msg: fmt(isNew ? 'verNew' : 'verUpToDate', { remote: remoteV, local: localV }) });
+          } catch (error) {
+            setVerState({ busy: false, msg: fmt('verFail', { msg: String(error && error.message ? error.message : error) }) });
+          }
+        };
         const row = (key, label, hint, control) => h('div', {
           key,
           style: {
@@ -2994,6 +3072,22 @@ window.__ModuleLoader__.load({
               h('option', { key: 'ask', value: 'ask' }, strings.setClarifyAsk),
               h('option', { key: 'proceed', value: 'proceed' }, strings.setClarifyProceed),
             ])),
+          row('version', strings.verTitle, verState.msg,
+            h('button', {
+              key: 'btn',
+              onClick: onVersion,
+              disabled: verState.busy,
+              style: {
+                fontFamily: 'inherit',
+                fontSize: '12.5px',
+                padding: '4px 12px',
+                borderRadius: '6px',
+                border: `1px solid ${BORDER}`,
+                background: 'transparent',
+                color: LABEL,
+                cursor: verState.busy ? 'default' : 'pointer',
+              },
+            }, verState.busy ? strings.verChecking : strings.verCheck)),
           h('div', { key: 'note', style: { ...META_LABEL_STYLE, marginTop: '10px' } }, strings.setNote),
         ]);
       };

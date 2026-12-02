@@ -110,7 +110,7 @@ own.
 ## License & assets
 
 Code and hand-drawn SVGs (icon.svg, preview.svg): MIT (see LICENSE). The
-bitmap icons (icon.png / avatar.png) are AI-derived fan works of a community
+bitmap icon (icon.png) is an AI-derived fan work of a community
 mascot, distributed under CC BY-NC-SA 4.0 — see
 ASSET_LICENSE.md. "DeepSeek" and the whale logo are trademarks of DeepSeek;
 this plugin is unofficial and not endorsed by DeepSeek.

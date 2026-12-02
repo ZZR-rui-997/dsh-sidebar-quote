@@ -8,17 +8,17 @@
 手写 SVG（简笔蓝鲸 + 浅蓝圆角底），由本仓库作者原创绘制，
 随代码一同以 MIT 许可分发。
 
-## 1b. `icon.png` / `avatar.png` / `icon-avatar.png` — 位图图标与鲸鱼按钮头像（AI 二创，CC BY-NC-SA 4.0）
+## 1b. `icon.png` — 位图图标与鲸鱼按钮头像（AI 二创，CC BY-NC-SA 4.0）
 
 - 形象来源：社区为 DeepSeek Harness 创作的"鲸鱼女仆"非官方同人形象
   （俗称"大肥鱼"）。该同人形象是 DeepSeek 鲸标的非官方二创；
   **DeepSeek 名称与鲸标商标归 DeepSeek（深度求索）所有**，本项目与其无隶属或背书关系。
-- `icon.png`、`avatar.png`、`icon-avatar.png` 是**同一张 128px 图**（客户端内嵌
+- `icon.png` 是**唯一随包分发的位图**（128px，客户端内嵌
   `AVATAR_DATA_URL` 的源文件）：以一张社区流传的鲸鱼女仆参考图（原始画师不详）为输入，
   经 AI 图像编辑模型二次创作生成（新增比 V 手势与构图调整），
   再经裁切、羽化圆形遮罩与缩放处理。
-- `icon.png` 因此**不是原创素材**：包内代码/手写 SVG 的 MIT 许可不覆盖这三个位图。
-  这三个位图按 **CC BY-NC-SA 4.0** 处理（与同类社区插件的既有声明一致）：
+- `icon.png` 因此**不是原创素材**：包内代码/手写 SVG 的 MIT 许可不覆盖这个位图。
+  该位图按 **CC BY-NC-SA 4.0** 处理（与同类社区插件的既有声明一致）：
   - BY — 分发时须保留本声明与来源说明；
   - NC — 不得将本头像单独用于商业用途（插件代码的 MIT 不延伸覆盖它）；
   - SA — 基于本头像的二次创作须以相同许可共享。
@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | `index.js` / `client.js` 等代码 | 原创代码 | MIT |
 | `icon.svg` | 原创手绘 SVG | MIT |
-| `icon.png` / `avatar.png` / `icon-avatar.png` | 社区同人形象的 AI 二创 | CC BY-NC-SA 4.0 |
+| `icon.png` | 社区同人形象的 AI 二创 | CC BY-NC-SA 4.0 |
 | `preview.svg` | 原创手绘 SVG | MIT |
 
 ---
