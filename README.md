@@ -64,6 +64,16 @@ reviewed by you before it touches anything.
 - Quotes stay read-only through optimization: the rewrite replaces your words,
   never the quoted originals.
 
+### Readable in both themes
+
+Every colour resolves through theme variables instead of hard-coded white or the
+brand token (which flips from near-black to near-white between themes). Light
+mode keeps the pale grey cards; dark mode gets a raised panel surface plus its
+own accent blue: 13.3:1 for body text, 9.3:1 for hints, 17.5:1 for primary
+buttons (light: 16.0 / 4.9 / 18.9). Before this, the primary button in dark mode
+was white text on a white surface (1.05:1, i.e. invisible) and panels used the
+mid-grey scrim colour, so text looked washed out.
+
 ## Recommended usage
 
 The optimizer does not see your conversation history — only the draft and any

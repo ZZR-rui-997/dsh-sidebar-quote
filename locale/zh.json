@@ -69,5 +69,12 @@
   "setClarifyProceed": "直接写",
   "setTint": "把对话里的「引用文本」按钮也染成主题色",
   "setTintHint": "那个按钮是 DSH 自带的控件，默认浅灰底在白底上不太显眼；关掉就保持原样",
-  "setNote": "这些偏好只存在这台机器的这个窗口里，不会同步到别的设备。"
+  "setNote": "这些偏好只存在这台机器的这个窗口里，不会同步到别的设备。",
+  "verTitle": "检查更新",
+  "verCheck": "检查",
+  "verChecking": "检查中…",
+  "verNew": "有新版本 {remote}（本地 {local}），到 GitHub Releases 下载后手动更新。",
+  "verUpToDate": "已是最新（{remote}）。",
+  "verFail": "检查失败：{msg}",
+  "verNoRelease": "仓库 {repo} 还没有发布（GitHub repo 尚未初始化或无 release）"
 }

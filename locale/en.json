@@ -69,5 +69,12 @@
   "setClarifyProceed": "Just write",
   "setTint": "Tint the conversation's Quote text button",
   "setTintHint": "That button is shipped UI and its light surface blends into the page; turn this off to leave it untouched",
-  "setNote": "These preferences live in this window on this machine only; they do not sync to other devices."
+  "setNote": "These preferences live in this window on this machine only; they do not sync to other devices.",
+  "verTitle": "Check for updates",
+  "verCheck": "Check",
+  "verChecking": "Checking…",
+  "verNew": "New version {remote} available (local {local}) — download from GitHub Releases and update manually.",
+  "verUpToDate": "Up to date ({remote}).",
+  "verFail": "Check failed: {msg}",
+  "verNoRelease": "Repo {repo} has no release yet (GitHub repo not initialized or no release published)"
 }

@@ -1061,6 +1061,134 @@ export function apply(ctx) {
         recordInput: false,
         handler: (invocation) => saveCrop(parseCropPayload(invocation && invocation.rawInput)),
       });
+
+      // ---- PPT 审阅（v1.0.14）：skill 渲染产物入面板 + 批注落盘回 skill ----
+      // manifest.json 由 ppt-skill/scripts/qa_visual.py 渲染后写盘（页号+PNG 路径+QA 摘要）；
+      // 面板轮询 /ppt-review-list 拿快照；用户批注经 /save-ppt-notes 落成
+      // <deck-dir>/deck-notes/notes.json，skill 第 6 步增量修改时读取。
+      const fs2 = require('node:fs');
+      const path2 = require('node:path');
+      const os2 = require('node:os');
+      const REVIEW_ROOT = path2.join(os2.homedir(), '.dsh', 'sidebar-quote', 'ppt-review');
+      function sanitizeReviewId(raw) {
+        const id = String(raw || 'latest');
+        return (/^[A-Za-z0-9._-]+$/.test(id) && !id.includes('..')) ? id : 'latest';
+      }
+      function readReviewManifest(reviewId) {
+        const dir = path2.join(REVIEW_ROOT, sanitizeReviewId(reviewId));
+        const manifestPath = path2.join(dir, 'manifest.json');
+        if (!fs2.existsSync(manifestPath)) return null;
+        try {
+          const m = JSON.parse(fs2.readFileSync(manifestPath, 'utf-8'));
+          return { reviewId, dir, manifest: m };
+        } catch (error) {
+          return null;
+        }
+      }
+      // ---- 本地图片服务（v1.0.15）：GUI 页面（http/dsh-app 源 + webSecurity:true）
+      // 不能加载 file:// 子资源，缩略图会全部裂图。宿主侧起一个只读静态服务，
+      // 只暴露当前 manifest 里登记的 PNG，且带随机 token 防本地其它页面扫探。
+      let reviewServer = null;
+      function ensureReviewServer() {
+        if (reviewServer) return reviewServer;
+        try {
+          const http2 = require('node:http');
+          const crypto2 = require('node:crypto');
+          const token = crypto2.randomBytes(16).toString('hex');
+          const server = http2.createServer((req, res) => {
+            try {
+              const u = new URL(req.url, 'http://127.0.0.1');
+              if (u.searchParams.get('t') !== token) { res.writeHead(403); res.end(); return; }
+              const m = u.pathname.match(/^\/p\/(\d+)\.png$/);
+              const reviewId = sanitizeReviewId(u.searchParams.get('r') || 'latest');
+              const found = m ? readReviewManifest(reviewId) : null;
+              const pageNo = m ? parseInt(m[1], 10) : 0;
+              const pg = found ? (found.manifest.pages || []).find((x) => Number(x.page) === pageNo) : null;
+              const png = pg ? String(pg.png || '') : '';
+              if (!png || !fs2.existsSync(png)) { res.writeHead(404); res.end(); return; }
+              const buf = fs2.readFileSync(png);
+              res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': buf.length, 'Cache-Control': 'no-cache' });
+              res.end(buf);
+            } catch (error) {
+              try { res.writeHead(500); res.end(); } catch (e2) {}
+            }
+          });
+          server.on('error', () => {});
+          server.listen(0, '127.0.0.1', () => {});
+          reviewServer = { server, token, basePromise: new Promise((resolve) => {
+            server.once('listening', () => resolve('http://127.0.0.1:' + server.address().port));
+            setTimeout(() => resolve(null), 3000);
+          }) };
+        } catch (error) {
+          reviewServer = null;
+        }
+        return reviewServer;
+      }
+
+      commands.register({
+        name: 'ppt-review-list',
+        description: '读取最近一次 PPT 渲染清单（manifest.json），供审阅面板轮询',
+        recordInput: false,
+        handler: async (invocation) => {
+          let req = {};
+          try { req = JSON.parse(String((invocation && invocation.rawInput) || '{}') || '{}'); } catch (error) {}
+          const reviewId = String(req.reviewId || 'latest');
+          const found = readReviewManifest(reviewId);
+          if (!found) return { kind: 'success', text: JSON.stringify({ missing: true }) };
+          const pages = (found.manifest.pages || []).map((pg) => ({
+            page: pg.page,
+            png: pg.png,
+            errors: pg.errors || [],
+            warnings: pg.warnings || [],
+            label: pg.label || null,
+            building: !!pg.building || !pg.png,
+          }));
+          const srv = ensureReviewServer();
+          let imgBase = null, imgToken = null;
+          if (srv && srv.basePromise) {
+            try { imgBase = await srv.basePromise; imgToken = srv.token; } catch (error) {}
+          }
+          return { kind: 'success', text: JSON.stringify({
+            reviewId: found.reviewId,
+            deck: found.manifest.deck || '',
+            slides: pages.length,
+            building: !!found.manifest.building,
+            updated: found.manifest.updated || '',
+            log: Array.isArray(found.manifest.log) ? found.manifest.log.slice(-40) : [],
+            imgBase, imgToken,
+            pages,
+          }) };
+        },
+      });
+      commands.register({
+        name: 'save-ppt-notes',
+        description: '把审阅面板的 PPT 批注写入 deck-notes/notes.json，供 skill 增量修改',
+        recordInput: false,
+        handler: (invocation) => {
+          let req = {};
+          try { req = JSON.parse(String((invocation && invocation.rawInput) || '{}') || '{}'); } catch (error) {}
+          const reviewId = sanitizeReviewId(req.reviewId);
+          try {
+            const found = readReviewManifest(reviewId);
+            const deckDir = found ? found.dir : path2.join(REVIEW_ROOT, reviewId);
+            const notesDir = path2.join(deckDir, 'deck-notes');
+            fs2.mkdirSync(notesDir, { recursive: true });
+            const payload = {
+              deck: String(req.deckTitle || (found && found.manifest && found.manifest.deck) || ''),
+              reviewId,
+              savedAt: new Date().toISOString(),
+              pages: Array.isArray(req.pages) ? req.pages : [],
+            };
+            const target = path2.join(notesDir, 'notes.json');
+            const tmp = target + '.tmp';
+            fs2.writeFileSync(tmp, JSON.stringify(payload, null, 1), 'utf-8');
+            fs2.renameSync(tmp, target);
+            return { kind: 'success', text: JSON.stringify({ saved: true, path: target, pages: payload.pages.length }) };
+          } catch (error) {
+            return { kind: 'error', text: 'save-ppt-notes failed: ' + String(error && error.message || error) };
+          }
+        },
+      });
       commands.register({
         name: 'quote-version',
         description: '读取/设置更新检查仓库（config.json）并返回插件本地版本（引用侧栏内部命令）',

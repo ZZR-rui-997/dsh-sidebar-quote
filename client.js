@@ -38,12 +38,12 @@ window.__ModuleLoader__.load({
     // even after the composer remounts.
     const undoBySession = new Map();
 
-    const SURFACE = 'var(--dsw-alias-bg-overlay)';
+    const SURFACE = 'var(--sbq-surface, var(--dsw-alias-bg-overlay))';
     const BORDER = 'var(--dsw-alias-border-l2)';
     const LABEL = 'var(--dsw-alias-label-primary)';
     const LABEL_2 = 'var(--dsw-alias-label-secondary)';
     const BRAND = 'var(--dsw-alias-brand-primary)';
-    const BG_BASE = 'var(--dsw-alias-bg-base)';
+    const BG_BASE = 'var(--sbq-inset, var(--dsw-alias-bg-base))';
 
     function emitAsk(payload) {
       let handled = false;
@@ -316,9 +316,76 @@ window.__ModuleLoader__.load({
 
     // Tint shared by the floating entry points so they read as controls rather
     // than as part of the page (a white chip on white paper disappears).
-    const ACCENT_SURFACE = 'color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, var(--dsw-alias-bg-overlay))';
-    const ACCENT_SURFACE_HOVER = 'color-mix(in srgb, var(--dsw-alias-brand-primary) 22%, var(--dsw-alias-bg-overlay))';
-    const ACCENT_EDGE = 'color-mix(in srgb, var(--dsw-alias-brand-primary) 34%, var(--dsw-alias-border-l2))';
+    // ----------------------------------------------------------------
+    // Theme layer. The host flips its palette by swapping token values on
+    // <body>, and two of the tokens this plugin used to lean on invert their
+    // polarity between themes:
+    //   * --dsw-alias-brand-primary is near-black in light mode but
+    //     near-white in dark mode, so using it as a tint painted
+    //     white-on-white labels in dark mode (invisible) and as a button
+    //     surface it produced a white button with white text;
+    //   * --dsw-alias-bg-overlay is a pale grey in light mode (which is why
+    //     the light panels look right) but a mid grey scrim in dark mode,
+    //     which flattened secondary text to roughly 3.8:1.
+    // So every colour below goes through our own variables, defined once per
+    // theme; CSS recomputes them when the theme class on <body> changes, so no
+    // JS listener is needed. Each use site also carries a fallback inside
+    // var(--x, <old value>) in case this style block was never injected.
+    const THEME_STYLE_ID = 'dsh-sidebar-quote-theme';
+    const THEME_CSS = [
+      ':root{',
+      '--sbq-surface:var(--dsw-alias-bg-overlay);',
+      '--sbq-inset:var(--dsw-alias-bg-base);',
+      '--sbq-fill-subtle:rgba(0, 0, 0, 0.05);',
+      '--sbq-accent-ink:rgb(30, 78, 180);',
+      '--sbq-accent-surface:color-mix(in srgb, rgb(30, 78, 180) 12%, var(--dsw-alias-bg-overlay));',
+      '--sbq-accent-surface-hover:color-mix(in srgb, rgb(30, 78, 180) 20%, var(--dsw-alias-bg-overlay));',
+      '--sbq-accent-edge:color-mix(in srgb, rgb(30, 78, 180) 38%, var(--dsw-alias-border-l2));',
+      '--sbq-accent-fill:color-mix(in srgb, rgb(30, 78, 180) 14%, transparent);',
+      '--sbq-primary-bg:var(--dsw-alias-brand-primary);',
+      '--sbq-primary-ink:var(--dsw-alias-bg-base);',
+      '--sbq-shade:rgba(0, 0, 0, 0.05);',
+      '--sbq-shadow-soft:0 6px 18px rgba(0, 0, 0, 0.22);',
+      '--sbq-shadow-strong:0 14px 40px rgba(0, 0, 0, 0.30);',
+      '}',
+      'body[data-ds-dark-theme]{',
+      '--sbq-surface:var(--dsw-alias-bg-layer-2);',
+      '--sbq-inset:var(--dsw-alias-bg-layer-1);',
+      '--sbq-fill-subtle:rgba(255, 255, 255, 0.07);',
+      '--sbq-accent-ink:rgb(160, 192, 255);',
+      '--sbq-accent-surface:color-mix(in srgb, rgb(160, 192, 255) 16%, var(--dsw-alias-bg-layer-2));',
+      '--sbq-accent-surface-hover:color-mix(in srgb, rgb(160, 192, 255) 24%, var(--dsw-alias-bg-layer-2));',
+      '--sbq-accent-edge:color-mix(in srgb, rgb(160, 192, 255) 46%, var(--dsw-alias-border-l2));',
+      '--sbq-accent-fill:color-mix(in srgb, rgb(160, 192, 255) 18%, transparent);',
+      '--sbq-shade:rgba(0, 0, 0, 0.38);',
+      '--sbq-shadow-soft:0 6px 18px rgba(0, 0, 0, 0.45);',
+      '--sbq-shadow-strong:0 14px 40px rgba(0, 0, 0, 0.55);',
+      '}',
+    ].join('\n');
+
+    function ensureThemeStyle() {
+      if (typeof document === 'undefined' || !document.head) return null;
+      let node = document.getElementById(THEME_STYLE_ID);
+      if (!node) {
+        node = document.createElement('style');
+        node.id = THEME_STYLE_ID;
+        node.textContent = THEME_CSS;
+        document.head.appendChild(node);
+        return node;
+      }
+      if (node.textContent !== THEME_CSS) node.textContent = THEME_CSS;
+      return node;
+    }
+
+    const ACCENT_INK = 'var(--sbq-accent-ink, rgb(30, 78, 180))';
+    const ACCENT_SURFACE = 'var(--sbq-accent-surface, color-mix(in srgb, rgb(30, 78, 180) 12%, var(--dsw-alias-bg-overlay)))';
+    const ACCENT_SURFACE_HOVER = 'var(--sbq-accent-surface-hover, color-mix(in srgb, rgb(30, 78, 180) 20%, var(--dsw-alias-bg-overlay)))';
+    const ACCENT_EDGE = 'var(--sbq-accent-edge, color-mix(in srgb, rgb(30, 78, 180) 38%, var(--dsw-alias-border-l2)))';
+    const ACCENT_FILL = 'var(--sbq-accent-fill, color-mix(in srgb, rgb(30, 78, 180) 14%, transparent))';
+    const SHADOW_SOFT = 'var(--sbq-shadow-soft, 0 6px 18px rgba(0, 0, 0, 0.22))';
+    const SHADOW_STRONG = 'var(--sbq-shadow-strong, 0 14px 40px rgba(0, 0, 0, 0.30))';
+    const SHADE = 'var(--sbq-shade, rgba(0, 0, 0, 0.05))';
+    const FILL_SUBTLE = 'var(--sbq-fill-subtle, rgba(0, 0, 0, 0.05))';
 
     const BUBBLE_STYLE = [
       'position:absolute',
@@ -330,9 +397,7 @@ window.__ModuleLoader__.load({
       'gap:6px',
       'padding:4px 9px',
       'border-radius:8px',
-      'border:1px solid var(--dsw-alias-border-l2)',
       'border:1px solid ' + ACCENT_EDGE,
-      'background:var(--dsw-alias-bg-overlay)',
       'background:' + ACCENT_SURFACE,
       'color:var(--dsw-alias-label-primary)',
       'font-weight:600',
@@ -343,7 +408,7 @@ window.__ModuleLoader__.load({
       'cursor:pointer',
       '-webkit-user-select:none',
       'user-select:none',
-      'box-shadow:0 6px 18px rgba(0, 0, 0, 0.22)',
+      'box-shadow:' + SHADOW_SOFT,
       'transform:translateX(-100%)',
     ].join(';');
 
@@ -678,7 +743,7 @@ window.__ModuleLoader__.load({
       border: `1px solid ${BORDER}`,
       background: SURFACE,
       color: LABEL,
-      boxShadow: '0 14px 40px rgba(0, 0, 0, 0.30)',
+      boxShadow: SHADOW_STRONG,
       fontFamily: 'inherit',
     };
 
@@ -737,7 +802,7 @@ window.__ModuleLoader__.load({
       border: `1px solid ${BORDER}`,
       background: SURFACE,
       color: LABEL,
-      boxShadow: '0 14px 40px rgba(0, 0, 0, 0.30)',
+      boxShadow: SHADOW_STRONG,
       fontFamily: 'inherit',
       overflow: 'hidden',
     };
@@ -813,8 +878,8 @@ window.__ModuleLoader__.load({
         padding: '4px 12px',
         borderRadius: '6px',
         border: primary ? 'none' : `1px solid ${BORDER}`,
-        background: primary ? BRAND : 'transparent',
-        color: primary ? '#ffffff' : LABEL_2,
+        background: primary ? 'var(--sbq-primary-bg, var(--dsw-alias-brand-primary))' : 'transparent',
+        color: primary ? 'var(--sbq-primary-ink, var(--dsw-alias-bg-base))' : LABEL_2,
         fontSize: '12.5px',
         lineHeight: 1.4,
         fontFamily: 'inherit',
@@ -1254,14 +1319,14 @@ window.__ModuleLoader__.load({
             // the second declaration and leaves an opaque surface behind.
             background: SURFACE,
             backgroundImage: `linear-gradient(${ACCENT_SURFACE}, ${ACCENT_SURFACE})`,
-            color: BRAND,
+            color: ACCENT_INK,
             fontWeight: 600,
             fontSize: '12px',
             lineHeight: 1.4,
             fontFamily: 'inherit',
             cursor: 'pointer',
             ...NO_DRAG,
-            boxShadow: '0 6px 18px rgba(0, 0, 0, 0.22)',
+            boxShadow: SHADOW_SOFT,
           },
           onClick: (event) => {
             event.preventDefault();
@@ -1287,7 +1352,7 @@ window.__ModuleLoader__.load({
             zIndex: 2147483500,
             cursor: 'crosshair',
             ...NO_DRAG,
-            background: 'rgba(0, 0, 0, 0.05)',
+            background: SHADE,
           },
           onMouseDown: cropPointerDown,
           onMouseMove: cropPointerMove,
@@ -1305,8 +1370,8 @@ window.__ModuleLoader__.load({
               top: `${marquee.top - originTop}px`,
               width: `${marquee.width}px`,
               height: `${marquee.height}px`,
-              border: `1.5px solid ${BRAND}`,
-              background: 'rgba(64, 128, 255, 0.14)',
+              border: `1.5px solid ${ACCENT_INK}`,
+              background: ACCENT_FILL,
               boxSizing: 'border-box',
               pointerEvents: 'none',
             },
@@ -1740,32 +1805,32 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (!sessionId) return undefined;
         if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined;
+        const FILE_DRAG = (event) => dropFilesOf(event).length > 0;
         const onDragOver = (event) => {
-          const zone = sidebarZoneOf(event.target);
-          if (zone === null) return;
-          if (dropFilesOf(event).length === 0) {
-            // Something that is not a file is being dragged over the sidebar, so
-            // any overlay left from a previous file drag is now stale.
-            setDropZone(null);
-            return;
-          }
+          if (!FILE_DRAG(event)) return;
           event.preventDefault();
           if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-          const rect = zone.getBoundingClientRect();
+          // F31: highlight overlay tracks the old sidebar zone when present;
+          // otherwise a right-half ghost zone keeps the affordance visible.
+          const zone = sidebarZoneOf(event.target) || null;
+          const rect = zone
+            ? zone.getBoundingClientRect()
+            : { left: window.innerWidth * 0.45, top: 12, width: window.innerWidth * 0.55 - 12, height: window.innerHeight - 24 };
           setDropZone({
-            left: `${rect.left}px`,
-            top: `${rect.top}px`,
-            width: `${rect.width}px`,
-            height: `${rect.height}px`,
+            left: rect.left + 'px',
+            top: rect.top + 'px',
+            width: rect.width + 'px',
+            height: rect.height + 'px',
           });
         };
         const onDragLeave = (event) => {
-          if (sidebarZoneOf(event.target) !== null) setDropZone(null);
+          if (FILE_DRAG(event) && event.relatedTarget === null) setDropZone(null);
         };
         const onDrop = (event) => {
-          if (sidebarZoneOf(event.target) === null) return;
           const files = dropFilesOf(event);
           if (files.length === 0) return;
+          // F31: accept the drop anywhere in the window (previously gated on a
+          // sidebar zone selector that no longer exists in the current GUI).
           event.preventDefault();
           setDropZone(null);
           if (!openInSidebar) {
@@ -1774,7 +1839,14 @@ window.__ModuleLoader__.load({
           }
           const path = hostPathFor(files[0]);
           if (!path) {
-            showNotice(strings.dropNoPath);
+            const envParts = [];
+            try { envParts.push('origin=' + window.location.protocol + '//' + window.location.hostname); } catch {}
+            try { envParts.push('paths=' + (window.__DSH_HOST_PATHS__ ? 'yes' : 'no')); } catch {}
+            try { envParts.push('picker=' + (window.__DSH_DIRECTORY_PICKER__ ? 'yes' : 'no')); } catch {}
+            try { envParts.push('boot=' + (window.dshDesktopBoot ? 'yes' : 'no')); } catch {}
+            const diag = envParts.join(' ');
+            showNotice(strings.dropNoPath + (diag ? ' [' + diag + ']' : ''));
+            try { console.warn('[sidebar-quote] drop diagnosis:', diag, files[0] && files[0].name); } catch {}
             return;
           }
           if (!openInSidebar(sessionFileAddress(sessionId, path))) {
@@ -2593,9 +2665,9 @@ window.__ModuleLoader__.load({
             zIndex: 2147483600,
             pointerEvents: 'none',
             ...NO_DRAG,
-            border: `2px dashed ${BRAND}`,
+            border: `2px dashed ${ACCENT_INK}`,
             borderRadius: '10px',
-            background: 'rgba(64, 128, 255, 0.08)',
+            background: FILL_SUBTLE,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -2678,6 +2750,7 @@ window.__ModuleLoader__.load({
     }
 
     function applyInner(ctx) {
+      try { ensureThemeStyle(); } catch (error) { console.error('[sidebar-quote] theme style failed', error); }
       const strings = {
         quote: '引用并提问',
         placeholder: '想问什么？Enter 存入输入框，Shift+Enter 换行',
@@ -2752,6 +2825,31 @@ window.__ModuleLoader__.load({
         dropHint: '松开即可在侧栏打开',
         dropNoPath: '这次拖拽没有带真实路径（只有桌面应用能给），请用侧栏的打开按钮',
         dropUnavailable: '侧栏打开功能不可用，暂时打不开这个文件',
+        revTitle: 'PPT 审阅',
+        revEmpty: '还没有渲染产物。跑一次「做 PPT / 改 PPT」，渲染页会在这里逐张出现',
+        revStale: '清单读取失败，稍后重试',
+        revDeck: '当前 deck',
+        revSave: '保存批注给 skill',
+        revSaved: '批注已保存 ✓',
+        revSaveFail: '保存失败：',
+        revPages: '页',
+        revVerdictKeep: '保留',
+        revVerdictFix: '要改',
+        revVerdictDelete: '删',
+        revVerdictQuestion: '存疑',
+        revCommentHint: '给这一页写批注（可选）：哪里不对、想改成什么样',
+        revWatch: '每 1.5 秒自动刷新，渲染页会逐张出现',
+        revUndo: '撤销',
+        revRedo: '重做',
+        revBoxMode: '框选',
+        revBoxModeOn: '框选中：在大图上按住拖一个框，松开即引用该区域',
+        revBoxHint: '拖拽画框，松开完成引用',
+        revBoxQuote: '引用此区域',
+        revBoxClear: '清除框选',
+        revBoxDone: '已引用该区域，批注会带上位置信息',
+revBuilding: '正在生成 PPT…（第 {done}/{total} 页）',
+revBuildingPage: '第 {no} 页 · {label}',
+revBuildingHint: '构建中：页面生成后会逐张出现，导出 PNG 前先看结构',
       };
       const locale = ctx.locale || ctx.get('locale');
       if (locale && typeof locale.bind === 'function') {
@@ -2833,6 +2931,18 @@ window.__ModuleLoader__.load({
               dropHint: strings.dropHint,
               dropNoPath: strings.dropNoPath,
               dropUnavailable: strings.dropUnavailable,
+              revUndo: strings.revUndo,
+              revRedo: strings.revRedo,
+              revBoxMode: strings.revBoxMode,
+              revBoxModeOn: strings.revBoxModeOn,
+              revBoxHint: strings.revBoxHint,
+              revBoxQuote: strings.revBoxQuote,
+              revBoxClear: strings.revBoxClear,
+              revBoxDone: strings.revBoxDone,
+              revBuilding: strings.revBuilding,
+              revBuildingPage: strings.revBuildingPage,
+              revBuildingHint: strings.revBuildingHint,
+              revLogTitle: strings.revLogTitle,
             });
             locale.register('sidebar-quote', 'en', {
               quote: 'Quote & ask',
@@ -2941,6 +3051,32 @@ window.__ModuleLoader__.load({
               dropHint: 'Release to open it in the sidebar',
               dropNoPath: 'This drop carried no real path (only the desktop app provides one); use the sidebar open button instead',
               dropUnavailable: 'Opening in the sidebar is unavailable, so this file cannot be opened here',
+              revTitle: 'PPT Review',
+              revEmpty: 'No render output yet. Run "make / edit PPT" once and rendered pages will appear here one by one',
+              revStale: 'Manifest read failed, will retry shortly',
+              revDeck: 'Current deck',
+              revSave: 'Save notes to skill',
+              revSaved: 'Notes saved ✓',
+              revSaveFail: 'Save failed: ',
+              revPages: ' pages',
+              revVerdictKeep: 'Keep',
+              revVerdictFix: 'Fix',
+              revVerdictDelete: 'Drop',
+              revVerdictQuestion: 'Question',
+              revCommentHint: 'Write a note for this page (optional): what is wrong, what to change',
+              revWatch: 'Auto-refresh every 1.5 s; rendered pages appear one by one',
+              revUndo: 'Undo',
+              revRedo: 'Redo',
+              revBoxMode: 'Box-select',
+              revBoxModeOn: 'Box-select on: drag a rectangle on the image; release to reference that region',
+              revBoxHint: 'Drag to draw a box; release to reference it',
+              revBoxQuote: 'Reference this region',
+              revBoxClear: 'Clear box',
+              revBoxDone: 'Region referenced; the note will carry its position',
+revBuilding: 'Generating PPT… ({done}/{total} pages)',
+revBuildingPage: 'Page {no} · {label}',
+revBuildingHint: 'Building: pages appear here one by one; structure first, PNG export later',
+revLogTitle: 'Building process',
             });
           }
           const translate = locale.bind('sidebar-quote');
@@ -2972,6 +3108,332 @@ window.__ModuleLoader__.load({
           return false;
         }
       };
+
+      // ---- PPT 审阅（v1.0.14）：渲染页轮询 + 四档批注 + 落盘给 skill ----
+      async function pickReviewSession() {
+        try {
+          const list = await (ctx.remote && ctx.remote.session ? ctx.remote.session.list({}) : null);
+          const rows = list && list.ok && list.value && Array.isArray(list.value.sessions) ? list.value.sessions : [];
+          for (const row of rows) {
+            if (!row || row.blank || row.origin === 'subagent') continue;
+            return row.id;
+          }
+        } catch (error) {}
+        return null;
+      }
+      function usePptReview(sessionId, commandsApi) {
+        const [snap, setSnap] = React.useState(null);
+        const [missing, setMissing] = React.useState(false);
+        const [sid, setSid] = React.useState(sessionId || null);
+        React.useEffect(() => {
+          if (sessionId) { setSid(sessionId); return undefined; }
+          let alive0 = true;
+          pickReviewSession().then((id) => { if (alive0) setSid(id); });
+          return () => { alive0 = false; };
+        }, [sessionId]);
+        React.useEffect(() => {
+          if (!commandsApi || !sid) return undefined;
+          let alive = true;
+          const tick = async () => {
+            try {
+              const result = await commandsApi.execute(sid, '/ppt-review-list ' + JSON.stringify({ reviewId: 'latest' }), []);
+              if (!alive) return;
+              const value = result && result.ok ? result.value : null;
+              const cr = value && value.commandResult ? value.commandResult : null;
+              if (!cr || cr.kind !== 'success') { if (alive) setMissing(true); return; }
+              let data = null;
+              try { data = JSON.parse(cr.text || '{}'); } catch (error) { data = null; }
+              if (data && data.pages) { setSnap(data); setMissing(false); lastBuilding = !!(data.building); }
+              else if (alive) setMissing(true);
+            } catch (error) {
+              if (alive) setMissing(true);
+            }
+          };
+          tick();
+          let timer = null;
+          let lastBuilding = false;
+          const schedule = () => {
+            clearInterval(timer);
+            const wait = lastBuilding ? 600 : 1500;
+            timer = setInterval(async () => {
+              await tick();
+              schedule();
+            }, wait);
+          };
+          // F30: adaptive polling — 600ms while building (page-by-page), 1500ms idle
+          Promise.resolve(tick()).then(schedule);
+          return () => { alive = false; clearInterval(timer); };
+        }, [sid, commandsApi]);
+        return { snap, missing, sid };
+      }
+
+      const PPT_VERDICTS = () => [
+        { key: 'keep', label: strings.revVerdictKeep, color: '#2e7d32' },
+        { key: 'fix', label: strings.revVerdictFix, color: '#e65100' },
+        { key: 'delete', label: strings.revVerdictDelete, color: '#c62828' },
+        { key: 'question', label: strings.revVerdictQuestion, color: '#6a1b9a' },
+      ];
+      const REV_NOTES_KEY = (sid) => 'sidebar-quote.ppt-notes.' + (sid || 'default');
+      const REVIEW_PAD = { padding: '14px 16px', overflowY: 'auto', height: '100%', boxSizing: 'border-box' };
+
+      function ReviewTab({ sessionId, commands: commandsApi }) {
+        const { snap, missing, sid } = usePptReview(sessionId, commandsApi);
+        const activeSid = sessionId || sid;
+        const [notes, setNotes] = React.useState({});
+        const [zoom, setZoom] = React.useState(null);
+        const [saveState, setSaveState] = React.useState('');
+        const [boxMode, setBoxMode] = React.useState(false);
+        const [boxRect, setBoxRect] = React.useState(null);
+        const pastRef = React.useRef([]);
+        const futureRef = React.useRef([]);
+        const coalesceRef = React.useRef(null);
+        const imgWrapRef = React.useRef(null);
+        const dragRef = React.useRef(null);
+        const [, bumpHist] = React.useReducer((x) => x + 1, 0);
+        React.useEffect(() => {
+          if (!activeSid) return;
+          let raw = {};
+          try { raw = JSON.parse(localStorage.getItem(REV_NOTES_KEY(activeSid)) || '{}') || {}; } catch (error) {}
+          setNotes(raw.notes && typeof raw.notes === 'object' ? raw.notes : {});
+          pastRef.current = Array.isArray(raw.past) ? raw.past : [];
+          futureRef.current = Array.isArray(raw.future) ? raw.future : [];
+          coalesceRef.current = null;
+          bumpHist();
+        }, [activeSid]);
+        const persistAll = (nextNotes, past, future) => {
+          try { localStorage.setItem(REV_NOTES_KEY(activeSid), JSON.stringify({ notes: nextNotes, past, future })); } catch (error) {}
+          bumpHist();
+        };
+        const writeNotes = (next, opts) => {
+          const o = opts || {};
+          const now = Date.now();
+          const last = coalesceRef.current;
+          const coalesce = !!(o.coalesceKey && last && last.coalesceKey === o.coalesceKey && (now - last.t) < 1200);
+          if (!coalesce && next !== notes) {
+            pastRef.current = pastRef.current.slice(-49).concat([notes]);
+            futureRef.current = [];
+          }
+          coalesceRef.current = o.coalesceKey ? { t: now, coalesceKey: o.coalesceKey } : null;
+          setNotes(next);
+          persistAll(next, pastRef.current, futureRef.current);
+        };
+        const undo = () => {
+          if (!pastRef.current.length) return;
+          const prev = pastRef.current[pastRef.current.length - 1];
+          const past = pastRef.current.slice(0, -1);
+          const future = futureRef.current.concat([notes]);
+          pastRef.current = past; futureRef.current = future; coalesceRef.current = null;
+          setNotes(prev);
+          persistAll(prev, past, future);
+        };
+        const redo = () => {
+          if (!futureRef.current.length) return;
+          const nextNotes = futureRef.current[futureRef.current.length - 1];
+          const future = futureRef.current.slice(0, -1);
+          const past = pastRef.current.concat([notes]);
+          pastRef.current = past; futureRef.current = future; coalesceRef.current = null;
+          setNotes(nextNotes);
+          persistAll(nextNotes, past, future);
+        };
+        const setVerdict = (pageNo, verdict) => {
+          const cur = notes[pageNo] || {};
+          writeNotes({ ...notes, [pageNo]: { ...cur, verdict: cur.verdict === verdict ? null : verdict } });
+        };
+        const setComment = (pageNo, text) => {
+          writeNotes({ ...notes, [pageNo]: { ...notes[pageNo] || {}, comment: text } }, { coalesceKey: 'c:' + pageNo });
+        };
+        const setBox = (pageNo, box) => {
+          const cur = notes[pageNo] || {};
+          writeNotes({ ...notes, [pageNo]: { ...cur, box: box || null } });
+        };
+        const save = async () => {
+          if (!commandsApi) return;
+          const pages = Object.keys(notes).map((k) => ({
+            page: Number(k),
+            verdict: notes[k].verdict || null,
+            comment: notes[k].comment || '',
+            box: notes[k].box || null,
+          })).filter((x) => x.verdict || x.comment || x.box);
+          try {
+            const result = await commandsApi.execute(activeSid, '/save-ppt-notes ' + JSON.stringify({
+              reviewId: 'latest', deckTitle: (snap && snap.deck) || '', pages,
+            }), []);
+            const value = result && result.ok ? result.value : null;
+            const cr = value && value.commandResult ? value.commandResult : null;
+            if (cr && cr.kind === 'success') {
+              const out = JSON.parse(cr.text || '{}');
+              setSaveState(strings.revSaved + ' ' + (out.path || ''));
+            } else setSaveState(strings.revSaveFail + 'command 未成功');
+          } catch (error) { setSaveState(strings.revSaveFail + String(error && error.message || error)); }
+        };
+        if (missing) return h('div', { style: REVIEW_PAD }, strings.revStale);
+        if (!snap || !snap.pages || snap.pages.length === 0) {
+          return h('div', { style: { ...REVIEW_PAD, color: LABEL_2, fontSize: '13px' } }, strings.revEmpty);
+        }
+        const count = Object.keys(notes).filter((k) => notes[k].verdict || notes[k].comment || notes[k].box).length;
+        const fmtRev = (key, vars) => {
+          let s = strings[key] != null ? String(strings[key]) : key;
+          if (vars) { for (const name of Object.keys(vars)) s = s.split('{' + name + '}').join(String(vars[name])); }
+          return s;
+        };
+        const buildingPages = (snap && snap.pages || []).filter((x) => x.building || !x.png);
+        const buildDone = (snap && snap.pages || []).length - buildingPages.length;
+        const pngUrl = (x) => {
+          if (snap && snap.imgBase && snap.imgToken) {
+            return snap.imgBase + '/p/' + x.page + '.png?t=' + snap.imgToken + '&r=' + (snap.reviewId || 'latest');
+          }
+          return 'file:///' + String(x.png || x).replace(/\\/g, '/');
+        };
+        const relPos = (e) => {
+          const r = imgWrapRef.current.getBoundingClientRect();
+          const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+          const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+          return { x, y };
+        };
+        const onBoxDown = (e) => {
+          if (!boxMode || !zoom) return;
+          e.preventDefault();
+          const pnt = relPos(e);
+          dragRef.current = { x0: pnt.x, y0: pnt.y };
+          setBoxRect({ x: pnt.x, y: pnt.y, w: 0, h: 0 });
+        };
+        const onBoxMove = (e) => {
+          if (!boxMode || !dragRef.current) return;
+          const pnt = relPos(e);
+          const d = dragRef.current;
+          setBoxRect({ x: Math.min(d.x0, pnt.x), y: Math.min(d.y0, pnt.y), w: Math.abs(pnt.x - d.x0), h: Math.abs(pnt.y - d.y0) });
+        };
+        const onBoxUp = () => {
+          if (!boxMode || !dragRef.current) return;
+          dragRef.current = null;
+          const r = boxRect;
+          setBoxRect(null);
+          if (r && r.w > 0.02 && r.h > 0.02) {
+            setBox(zoom.page, { x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) });
+            setSaveState(strings.revBoxDone);
+          }
+        };
+        const boxStyle = (b, dashed) => ({
+          position: 'absolute', left: (b.x * 100) + '%', top: (b.y * 100) + '%',
+          width: (b.w * 100) + '%', height: (b.h * 100) + '%',
+          border: '2px ' + (dashed ? 'dashed' : 'solid') + ' #e65100', pointerEvents: 'none', boxSizing: 'border-box',
+        });
+        return h('div', { style: REVIEW_PAD }, [
+          h('div', { key: 'head', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' } }, [
+            h('div', { key: 't', style: { fontSize: '13px', color: LABEL } },
+              (strings.revDeck + '：' + ((snap && snap.deck) || '—') + ' · ' + (snap ? snap.slides : 0) + ' ' + strings.revPages)),
+            h('div', { key: 'btns', style: { display: 'flex', gap: '6px' } }, [
+              h('button', {
+                key: 'undo', onClick: undo, disabled: pastRef.current.length === 0, title: strings.revUndo,
+                style: { border: '1px solid ' + BORDER, borderRadius: '6px', background: pastRef.current.length ? '#fff' : 'transparent', color: pastRef.current.length ? LABEL : LABEL_2, padding: '5px 10px', fontSize: '12px', cursor: pastRef.current.length ? 'pointer' : 'default' },
+              }, '↶ ' + strings.revUndo),
+              h('button', {
+                key: 'redo', onClick: redo, disabled: futureRef.current.length === 0, title: strings.revRedo,
+                style: { border: '1px solid ' + BORDER, borderRadius: '6px', background: futureRef.current.length ? '#fff' : 'transparent', color: futureRef.current.length ? LABEL : LABEL_2, padding: '5px 10px', fontSize: '12px', cursor: futureRef.current.length ? 'pointer' : 'default' },
+              }, strings.revRedo + ' ↷'),
+              h('button', {
+                key: 'save', onClick: save, disabled: !commandsApi || count === 0,
+                style: { border: '1px solid ' + BORDER, borderRadius: '6px', background: count ? '#1f4e79' : 'transparent', color: count ? '#fff' : LABEL_2, padding: '5px 12px', fontSize: '12px', cursor: count ? 'pointer' : 'default' },
+              }, strings.revSave + (count ? '（' + count + '）' : '')),
+            ]),
+          ]),
+          saveState ? h('div', { key: 'sv', style: { fontSize: '12px', color: '#2e7d32', marginBottom: '8px' } }, saveState) : null,
+          h('div', { key: 'hint', style: { fontSize: '11.5px', color: LABEL_2, marginBottom: '10px' } }, strings.revWatch),
+          (snap && snap.building) ? h('div', { key: 'bld', style: { display: 'flex', alignItems: 'center', gap: '8px', background: '#fff7ed', border: '1px solid #fdba74', borderRadius: '8px', padding: '8px 12px', marginBottom: '10px', color: '#9a3412', fontSize: '12.5px' } }, [
+            h('span', { key: 'dot', style: { width: '8px', height: '8px', borderRadius: '50%', background: '#ea580c', display: 'inline-block', animation: 'sq-pulse 1.2s ease-in-out infinite' } }),
+            h('span', { key: 'txt' }, fmtRev('revBuilding', { done: String(buildDone), total: String(snap.slides || (snap.pages || []).length) })),
+          ]) : null,
+          (snap && snap.building && Array.isArray(snap.log) && snap.log.length) ? h('div', { key: 'proc', style: { background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '8px 12px', marginBottom: '10px', maxHeight: '150px', overflowY: 'auto' } }, [
+            h('div', { key: 'pt', style: { fontSize: '11px', fontWeight: 600, color: '#475569', marginBottom: '4px' } }, strings.revLogTitle),
+            ...snap.log.slice(-12).map((row, ri) => h('div', { key: 'lg' + ri, style: { fontSize: '11px', color: '#64748b', lineHeight: '1.5', fontFamily: 'monospace' } },
+              '[' + (row.t || '') + '] ' + (row.msg || ''))),
+          ]) : null,
+          h('div', { key: 'grid', style: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' } },
+            (snap.pages || []).map((pg) => {
+              const n = notes[pg.page] || {};
+              const v = PPT_VERDICTS().find((x) => x.key === n.verdict);
+              if (pg.building || !pg.png) {
+                return h('div', {
+                  key: String(pg.page),
+                  style: { border: '1px dashed #fdba74', borderRadius: '8px', overflow: 'hidden', background: '#fff7ed' },
+                }, [
+                  h('div', {
+                    key: 'ph',
+                    style: { width: '100%', aspectRatio: '16 / 9', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px', color: '#9a3412' },
+                  }, [
+                    h('span', { key: 'no', style: { fontSize: '18px', fontWeight: 600, opacity: 0.85 } }, 'p' + pg.page),
+                    h('span', { key: 'lb', style: { fontSize: '11.5px', padding: '0 8px', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' } }, pg.label || ('p' + pg.page)),
+                    h('span', { key: 'st', style: { fontSize: '10.5px', opacity: 0.75 } }, strings.revBuildingHint),
+                  ]),
+                ]);
+              }
+              return h('div', {
+                key: String(pg.page),
+                style: { border: '1px solid ' + (v ? v.color : BORDER), borderRadius: '8px', overflow: 'hidden', background: '#fff', cursor: 'zoom-in' },
+                onClick: () => { setZoom(pg); setBoxMode(false); setBoxRect(null); dragRef.current = null; },
+              }, [
+                h('img', {
+                  key: 'img', src: pngUrl(pg.png), alt: 'p' + pg.page,
+                  style: { display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover' },
+                }),
+                h('div', { key: 'bar', style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 6px' } }, [
+                  h('span', { key: 'no', style: { fontSize: '12px', color: LABEL } }, 'p' + pg.page + (n.box ? ' ▢' : '') + ((pg.errors && pg.errors.length) ? ' ⚠' + pg.errors.length : '')),
+                  h('span', { key: 'v', style: { fontSize: '11px', color: v ? v.color : LABEL_2 } }, v ? v.label : ''),
+                ]),
+              ]);
+            })),
+          zoom ? h('div', {
+            key: 'zoom', style: { position: 'fixed', inset: 0, background: 'rgba(20,24,32,0.72)', zIndex: 2147483000, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+            onClick: () => { setZoom(null); setBoxMode(false); setBoxRect(null); dragRef.current = null; },
+          }, [
+            h('div', {
+              key: 'card', style: { background: '#fff', borderRadius: '10px', padding: '14px', maxWidth: '86vw', maxHeight: '88vh', display: 'flex', flexDirection: 'column', gap: '10px' },
+              onClick: (e) => e.stopPropagation(),
+            }, [
+              h('div', { key: 'zt', style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' } }, [
+                h('div', { key: 'ttl', style: { fontSize: '14px', fontWeight: 600, color: LABEL } }, 'p' + zoom.page + ((notes[zoom.page] || {}).box ? ' ▢' : '')),
+                h('button', {
+                  key: 'bm', onClick: () => { setBoxMode(!boxMode); setBoxRect(null); dragRef.current = null; },
+                  style: { border: '1px solid ' + (boxMode ? '#e65100' : BORDER), borderRadius: '6px', padding: '4px 10px', fontSize: '12px', background: boxMode ? '#e65100' : '#fff', color: boxMode ? '#fff' : LABEL, cursor: 'pointer' },
+                }, '▭ ' + strings.revBoxMode),
+              ]),
+              boxMode ? h('div', { key: 'bh', style: { fontSize: '11.5px', color: '#e65100' } }, strings.revBoxModeOn) : null,
+              h('div', {
+                key: 'wrap', ref: imgWrapRef,
+                style: { position: 'relative', display: 'inline-block', alignSelf: 'center', cursor: boxMode ? 'crosshair' : 'default', userSelect: 'none' },
+                onMouseDown: onBoxDown, onMouseMove: onBoxMove, onMouseUp: onBoxUp, onMouseLeave: onBoxUp,
+              }, [
+                h('img', { key: 'zi', src: pngUrl(zoom.png), alt: 'p' + zoom.page, draggable: false, style: { maxWidth: '78vw', maxHeight: '58vh', objectFit: 'contain', display: 'block' } }),
+                (notes[zoom.page] || {}).box ? h('div', { key: 'cb', style: boxStyle(notes[zoom.page].box, false) }) : null,
+                boxRect ? h('div', { key: 'db', style: boxStyle(boxRect, true) }) : null,
+              ]),
+              (notes[zoom.page] || {}).box && !boxMode ? h('div', { key: 'bxbtns', style: { display: 'flex', gap: '6px', alignItems: 'center' } }, [
+                h('span', { key: 'bxy', style: { fontSize: '11.5px', color: LABEL_2 } },
+                  'x=' + notes[zoom.page].box.x + ' y=' + notes[zoom.page].box.y + ' w=' + notes[zoom.page].box.w + ' h=' + notes[zoom.page].box.h),
+                h('button', {
+                  key: 'bclr', onClick: () => setBox(zoom.page, null),
+                  style: { border: '1px solid ' + BORDER, borderRadius: '6px', padding: '4px 10px', fontSize: '12px', background: '#fff', color: LABEL, cursor: 'pointer' },
+                }, strings.revBoxClear),
+              ]) : null,
+              h('div', { key: 'vb', style: { display: 'flex', gap: '6px' } },
+                PPT_VERDICTS().map((v) => {
+                  const n = notes[zoom.page] || {};
+                  const on = n.verdict === v.key;
+                  return h('button', {
+                    key: v.key, onClick: () => setVerdict(zoom.page, v.key),
+                    style: { border: '1px solid ' + (on ? v.color : BORDER), borderRadius: '6px', padding: '4px 10px', fontSize: '12px', background: on ? v.color : '#fff', color: on ? '#fff' : LABEL, cursor: 'pointer' },
+                  }, v.label);
+                })),
+              h('textarea', {
+                key: 'zc', value: (notes[zoom.page] || {}).comment || '',
+                placeholder: strings.revCommentHint,
+                onChange: (e) => setComment(zoom.page, e.target.value),
+                style: { border: '1px solid ' + BORDER, borderRadius: '6px', padding: '8px', fontSize: '12.5px', minHeight: '64px', resize: 'vertical', fontFamily: 'inherit' },
+              }),
+            ]),
+          ]) : null,
+        ]);
+      }
 
       const SettingsPanel = () => {
         const [current, setCurrent] = React.useState(() => readSettings());
@@ -3146,6 +3608,12 @@ window.__ModuleLoader__.load({
         order: 60,
         label: strings.setTitle,
       }, SettingsPanel));
+      ctx.slots.register({
+        name: 'settings.plugins.tab',
+        id: 'sidebar-quote.ppt-review',
+        order: 55,
+        label: strings.revTitle,
+      }, (props) => h(ReviewTab, { ...props, key: 'pptReviewTab', commands }));
 
       safeInject('conversation.input.right', () => ctx.slots.register({
         name: 'conversation.input.right',
